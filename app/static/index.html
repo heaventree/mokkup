@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heaventree Mockup Engine</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<form id="login" class="login card" hidden>
+  <div class="brand"><i></i>Mockup Engine</div>
+  <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+  <button class="primary">Sign in</button><p class="error" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <header>
+    <div class="brand"><i></i>Mockup Engine</div>
+    <nav><a href="#create">Create</a><a href="#gallery">Gallery</a><a href="#scenes">Scenes</a><a href="#magnific">Magnific</a><a href="#connect">Connect</a></nav>
+    <button id="logout" class="ghost">Sign out</button>
+  </header>
+
+  <main id="view-create" class="create">
+    <div class="steps">
+      <section class="card">
+        <h2><b>1</b>Website</h2>
+        <form id="find" class="row"><input id="url" placeholder="yoursite.ie" required><button>Find pages</button></form>
+        <ul id="pages" class="pages"></ul>
+        <label class="inline" id="modewrap" hidden>Layout
+          <select id="mode"><option value="pages">One image per page</option><option value="mix">Different page on each device</option></select></label>
+      </section>
+      <section class="card">
+        <h2><b>2</b>Scenes</h2>
+        <div id="pick" class="grid small"></div>
+      </section>
+      <section class="card">
+        <h2><b>3</b>Background</h2>
+        <div class="tabs" id="bgtabs">
+          <button data-bg="original" class="on">Original</button><button data-bg="color">Colour</button>
+          <button data-bg="gradient">Gradient</button><button data-bg="image">Image</button><button data-bg="transparent">None</button>
+        </div>
+        <div id="bg-color" class="opts" hidden>
+          <div class="swatches"></div><label class="inline">Custom <input type="color" id="c1" value="#f1ede7"></label></div>
+        <div id="bg-gradient" class="opts" hidden>
+          <div class="swatches grads"></div>
+          <label class="inline">From <input type="color" id="g1" value="#1f4037"></label>
+          <label class="inline">To <input type="color" id="g2" value="#99f2c8"></label>
+          <label class="inline">Angle <input type="range" id="angle" min="0" max="360" value="135"></label>
+          <label class="inline">Style <select id="gstyle"><option value="linear">Linear</option><option value="radial">Radial</option></select></label></div>
+        <div id="bg-image" class="opts" hidden>
+          <input type="file" id="bgfile" accept="image/*">
+          <label class="inline">Blur <input type="range" id="blur" min="0" max="40" value="0"></label>
+          <form id="genbg" class="row"><input id="bgprompt" placeholder="Or describe one: soft oak desk, morning light"><button>Generate with Magnific</button></form>
+          <small>Generating uses Magnific credits.</small></div>
+      </section>
+      <section class="card">
+        <h2><b>4</b>Output</h2>
+        <div class="row"><input id="name" placeholder="Project name (optional)">
+          <select id="width"><option value="1600">1600 px</option><option value="2400" selected>2400 px</option><option value="6000">Full size</option></select>
+          <select id="format"><option value="webp">WebP</option><option value="jpg">JPG</option><option value="png">PNG</option></select></div>
+        <button id="go" class="primary wide">Generate mockups</button>
+        <p class="error" id="goerr" role="alert"></p>
+      </section>
+    </div>
+    <aside>
+      <div class="card stage"><img id="preview" alt="Scene preview" hidden><p id="nopreview" class="muted">Pick a scene to preview it.</p></div>
+      <div class="card" id="progress" hidden><p id="ptext"></p><progress id="pbar" max="1" value="0"></progress></div>
+      <div id="results" class="grid"></div>
+    </aside>
+  </main>
+
+  <main id="view-gallery" hidden>
+    <div class="toolbar"><h1>Gallery</h1><input id="search" placeholder="Search site or project"></div>
+    <div id="gallery" class="grid"></div>
+  </main>
+
+  <main id="view-scenes" hidden>
+    <div class="toolbar"><h1>Scenes</h1>
+      <label class="button primary">Upload PSDs<input type="file" id="psd" accept=".psd,.psb" multiple hidden></label></div>
+    <p class="muted">Each screen must be a smart object. Untick anything that should not receive a screenshot.</p>
+    <p id="uploading" class="muted"></p>
+    <div id="scenes" class="grid"></div>
+  </main>
+
+  <main id="view-magnific" hidden>
+    <div class="toolbar"><h1>Magnific</h1><form id="mfind" class="row"><input id="msearch" placeholder="Search your creations"><button>Search</button></form></div>
+    <p class="muted" id="mstatus">Make mockups in Magnific, then add them to your gallery here.</p>
+    <div id="mlib" class="grid"></div>
+    <button id="mmore" hidden>Load more</button>
+  </main>
+
+  <main id="view-connect" hidden>
+    <div class="toolbar"><h1>Connect</h1></div>
+    <section class="card narrow"><h2>Magnific</h2>
+      <p id="m-state" class="muted"></p>
+      <p><button id="m-connect" type="button" class="primary">Connect Magnific</button> <button id="m-disconnect" type="button" class="ghost" hidden>Disconnect</button></p></section>
+    <section class="card narrow"><h2>WordPress</h2>
+      <p>Install the <em>Heaventree Mockups</em> plugin, then under Settings → Heaventree Mockups paste:</p>
+      <label>App address<input readonly id="c-url"></label>
+      <label>API token<span class="row"><input readonly id="c-token" type="password"><button id="reveal" type="button">Show</button></span></label></section>
+    <section class="card narrow"><h2>MCP (Claude and other assistants)</h2>
+      <p>Add a remote MCP server with this address and the header <code>Authorization: Bearer &lt;API token&gt;</code>.</p>
+      <label>MCP address<input readonly id="c-mcp"></label></section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body></html>

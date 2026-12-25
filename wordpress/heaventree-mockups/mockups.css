@@ -1,0 +1,5 @@
+.htmock-frame{height:100%;overflow:auto;padding:16px;box-sizing:border-box}
+.htmock-bar{display:flex;gap:8px;flex-wrap:wrap}.htmock-bar input{min-width:220px}
+.htmock-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.htmock-grid figure{margin:0;background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:8px;display:grid;gap:6px}
+.htmock-grid img{width:100%;height:auto;border-radius:4px}

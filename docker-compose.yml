@@ -1,0 +1,18 @@
+services:
+  mokkup:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      API_TOKEN: ${API_TOKEN:?set API_TOKEN}
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL}
+    volumes:
+      - mokkup-data:/data
+    expose:
+      - "8000"
+    mem_limit: 3g
+    shm_size: 512m
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  mokkup-data:
