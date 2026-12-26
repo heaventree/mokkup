@@ -1,11 +1,14 @@
 import contextlib, hashlib, hmac, io, pathlib, shutil, time
 from collections import deque
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from pydantic import BaseModel
-from . import config, db, jobs, capture, render, service, magnific
+from starlette.routing import Route
+from pydantic import AnyHttpUrl, BaseModel
+from mcp.server.auth.routes import create_auth_routes, create_protected_resource_routes
+from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
+from . import config, db, jobs, capture, render, service, magnific, oauth
 from .mcp_server import mcp
 
 config.init()
@@ -52,8 +55,14 @@ def auth(request: Request):
 
 @app.middleware("http")
 async def guard_mcp_and_headers(request: Request, call_next):
-    if request.url.path.startswith("/mcp") and not _token_ok(request):
-        return JSONResponse({"error": "Bearer token required."}, 401)
+    path = request.url.path
+    if path == "/mcp" or path.startswith("/mcp/"):
+        header = request.headers.get("authorization", "")
+        if not (_token_ok(request) or (header.startswith("Bearer ") and oauth.access_ok(header[7:]))):
+            hint = f'Bearer resource_metadata="{config.PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"'
+            return JSONResponse({"error": "Sign in required."}, 401, {"WWW-Authenticate": hint})
+        if path == "/mcp":
+            request.scope["path"] = "/mcp/"       # accept the address with or without the slash
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -79,14 +88,19 @@ class Login(BaseModel):
     password: str
 
 
-@app.post("/api/login")
-def login(body: Login, response: Response):
+def _check_password(password: str):
     now = time.time()
     if len([t for t in _failures if now - t < 600]) >= 10:
         raise HTTPException(429, "Too many attempts. Wait ten minutes.")
-    if not hmac.compare_digest(body.password.encode(), config.ADMIN_PASSWORD.encode()):
+    if not hmac.compare_digest(password.encode(), config.ADMIN_PASSWORD.encode()):
         _failures.append(now)
         raise HTTPException(401, "Wrong password.")
+
+
+@app.post("/api/login")
+def login(body: Login, response: Response):
+    now = time.time()
+    _check_password(body.password)
     response.set_cookie("session", _cookie_value(int(now) + 14 * 86400), max_age=14 * 86400, httponly=True,
                         samesite="strict", secure=config.PUBLIC_URL.startswith("https"))
     return {"ok": True}
@@ -100,7 +114,7 @@ def logout(response: Response):
 
 @app.get("/api/connect", dependencies=[Depends(auth)])
 def connect(request: Request):
-    return {"url": config.PUBLIC_URL, "token": config.API_TOKEN, "mcp": f"{config.PUBLIC_URL}/mcp/"}
+    return {"url": config.PUBLIC_URL, "token": config.API_TOKEN, "mcp": f"{config.PUBLIC_URL}/mcp"}
 
 
 @app.get("/api/scenes", dependencies=[Depends(auth)])
@@ -320,6 +334,35 @@ def magnific_make_background(body: Prompt):
     if not body.prompt.strip():
         raise ValueError("Describe the background first.")
     return service.magnific_background(body.prompt.strip())
+
+
+_issuer = AnyHttpUrl(config.PUBLIC_URL)
+_resource = create_protected_resource_routes(AnyHttpUrl(f"{config.PUBLIC_URL}/mcp"), [_issuer], [oauth.SCOPE],
+                                             "Heaventree Mockup Engine")
+app.router.routes.extend(create_auth_routes(
+    oauth.Provider(), _issuer,
+    client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=[oauth.SCOPE],
+                                                          default_scopes=[oauth.SCOPE]),
+    revocation_options=RevocationOptions(enabled=True)))
+app.router.routes.extend(_resource)
+app.router.routes.append(Route("/.well-known/oauth-protected-resource", _resource[0].endpoint, methods=["GET", "OPTIONS"]))
+
+
+@app.get("/oauth/consent", response_class=HTMLResponse)
+def consent(req: str = ""):
+    page = oauth.consent_page(req)
+    return HTMLResponse(page or "This sign-in expired. Start again from your assistant.", 200 if page else 400)
+
+
+@app.post("/oauth/consent")
+def consent_submit(req: str = Form(""), password: str = Form("")):
+    if not oauth.consent_page(req):
+        return HTMLResponse("This sign-in expired. Start again from your assistant.", 400)
+    try:
+        _check_password(password)
+    except HTTPException as exc:
+        return HTMLResponse(oauth.consent_page(req, exc.detail), exc.status_code)
+    return RedirectResponse(oauth.approve(req), 303)
 
 
 app.mount("/mcp", mcp_app)

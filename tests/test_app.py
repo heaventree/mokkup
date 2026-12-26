@@ -1,7 +1,7 @@
 import os, tempfile
 
 os.environ.update(DATA_DIR=tempfile.mkdtemp(), ADMIN_PASSWORD="test-password-123",
-                  API_TOKEN="t" * 32, PUBLIC_URL="http://testserver")
+                  API_TOKEN="t" * 32, PUBLIC_URL="http://localhost")
 os.environ.pop("ALLOW_PRIVATE_URLS", None)
 
 import httpx
@@ -82,3 +82,49 @@ def test_magnific_full_listing_keeps_the_file_address():
     text = ('items[1]:\n  - identifier: ccc333\n    status: completed\n    url: "https://x/full.png?token=a"\n'
             '    thumbnailUrl: "https://x/t.png"\n    webUrl: "https://x/page"\n')
     assert magnific.parse_items(None, text)[0]["url"] == "https://x/full.png?token=a"
+
+
+def test_connector_sign_in(client):
+    import base64, hashlib, secrets
+    from urllib.parse import parse_qs, urlsplit
+
+    first = client.post("/mcp", json={})
+    assert first.status_code == 401 and "resource_metadata" in first.headers["www-authenticate"]
+    for path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"):
+        assert client.get(path).json()["resource"] == "http://localhost/mcp"
+    meta = client.get("/.well-known/oauth-authorization-server").json()
+    assert meta["registration_endpoint"] == "http://localhost/register"
+
+    callback = "https://claude.ai/api/mcp/auth_callback"
+    reg = client.post("/register", json={"redirect_uris": [callback], "token_endpoint_auth_method": "none",
+                                         "grant_types": ["authorization_code", "refresh_token"],
+                                         "response_types": ["code"], "client_name": "<b>x</b>"}).json()
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    start = client.get("/authorize", follow_redirects=False, params={
+        "client_id": reg["client_id"], "response_type": "code", "redirect_uri": callback,
+        "code_challenge": challenge, "code_challenge_method": "S256", "state": "s1"})
+    req = parse_qs(urlsplit(start.headers["location"]).query)["req"][0]
+    assert "<b>x</b>" not in client.get("/oauth/consent", params={"req": req}).text
+    assert client.post("/oauth/consent", data={"req": req, "password": "wrong"}).status_code == 401
+    done = client.post("/oauth/consent", data={"req": req, "password": "test-password-123"}, follow_redirects=False)
+    answer = parse_qs(urlsplit(done.headers["location"]).query)
+    assert done.headers["location"].startswith(callback) and answer["state"] == ["s1"]
+
+    grant = {"grant_type": "authorization_code", "code": answer["code"][0], "client_id": reg["client_id"],
+             "redirect_uri": callback}
+    assert client.post("/token", data={**grant, "code_verifier": "x" * 50}).status_code == 400
+    tokens = client.post("/token", data={**grant, "code_verifier": verifier}).json()
+    assert client.post("/token", data={**grant, "code_verifier": verifier}).status_code == 400   # one use only
+
+    def tools(token):
+        return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                           headers={"Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream"})
+
+    assert tools(tokens["access_token"]).status_code == 200
+    assert tools(tokens["refresh_token"]).status_code == 401
+    assert client.get("/api/connect", headers={"Authorization": f"Bearer {tokens['access_token']}"}).status_code == 401
+    again = client.post("/token", data={"grant_type": "refresh_token", "client_id": reg["client_id"],
+                                        "refresh_token": tokens["refresh_token"]}).json()
+    assert tools(again["access_token"]).status_code == 200
+    assert tools(tokens["access_token"]).status_code == 401

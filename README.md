@@ -15,7 +15,8 @@ route the domain to service `mokkup` port 8000. Data lives in the `mokkup-data` 
 ## Connect
 
 - **WordPress:** zip `wordpress/heaventree-mockups`, install it, then Settings > Heaventree Mockups.
-- **MCP:** remote server `<PUBLIC_URL>/mcp/` with header `Authorization: Bearer <API_TOKEN>`.
+- **MCP:** add `<PUBLIC_URL>/mcp` as a custom connector and approve with the app password.
+  Tools that only take a header can send `Authorization: Bearer <API_TOKEN>`.
 - **Magnific:** Connect tab > Connect Magnific.
 
 ## Limits
