@@ -216,12 +216,17 @@ def mockups_folder():
     """The person's Magnific project called "Mockups", if there is one."""
     structured, text = call("folders_list", {"depth": 3})
     data = structured if isinstance(structured, dict) else _json(text)
-    queue_ = list((data or {}).get("items", []))
-    while queue_:
-        node = queue_.pop(0)
-        if str(node.get("name", "")).strip().lower() in ("mockups", "mockup"):
-            return node.get("reference")
-        queue_ += node.get("children") or []
+    if isinstance(data, dict):
+        rows, queue_ = [], list(data.get("items", []))
+        while queue_:
+            node = queue_.pop(0)
+            rows.append((node.get("reference"), str(node.get("name", ""))))
+            queue_ += node.get("children") or []
+    else:                                     # Magnific answers this one as indented text
+        rows = re.findall(r"reference: (\S+)[ \t]*\n[ \t]*name: ([^\n]+)", text or "")
+    for reference, name in rows:
+        if name.strip().strip('"').lower() in ("mockups", "mockup"):
+            return reference
     return None
 
 

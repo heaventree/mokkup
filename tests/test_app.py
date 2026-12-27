@@ -195,3 +195,6 @@ def test_library_reads_the_mockups_folder(monkeypatch):
     assert seen[-1]["from"] == "project-root" and seen[-1]["reference"] == "m"
     magnific.library(scope="all")
     assert "reference" not in seen[-1]
+    text = "items[2]:\n  - reference: p\n    name: Personal\n  - reference: t\n    name: MOCKUPS\n    type: project\n"
+    monkeypatch.setattr(magnific, "call", lambda tool, args: (None, text))
+    assert magnific.mockups_folder() == "t"
