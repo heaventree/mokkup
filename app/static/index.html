@@ -1,108 +1,154 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Heaventree Mockup Engine</title><link rel="stylesheet" href="style.css"></head>
+<title>Heaventree Mockup Engine</title><link rel="stylesheet" href="style.css?v=3"></head>
 <body>
-<form id="login" class="login card" hidden>
-  <div class="brand"><i></i>Mockup Engine</div>
-  <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
-  <button class="primary">Sign in</button><p class="error" role="alert"></p>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-logo" viewBox="0 0 24 24"><rect x="2" y="4" width="15" height="11" rx="2"/><path d="M6 19h6"/><rect x="15" y="9" width="7" height="12" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-8.5 8.5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4"/></symbol>
+  <symbol id="i-dark" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 20h14"/></symbol>
+</svg>
+
+<form id="login" class="login" hidden>
+  <div class="brand"><svg class="i"><use href="#i-logo"/></svg>Mockup Engine</div>
+  <label class="field">Password<input type="password" name="password" autocomplete="current-password" required></label>
+  <button class="primary big">Sign in</button><p class="error" role="alert"></p>
 </form>
 
 <div id="app" hidden>
   <header>
-    <div class="brand"><i></i>Mockup Engine</div>
-    <nav><a href="#create">Create</a><a href="#gallery">Gallery</a><a href="#scenes">Scenes</a><a href="#magnific">Magnific</a><a href="#connect">Connect</a></nav>
-    <button id="theme" class="ghost" type="button" aria-label="Change colour theme"></button>
-    <button id="logout" class="ghost">Sign out</button>
+    <a class="brand" href="#create"><svg class="i"><use href="#i-logo"/></svg>Mockup Engine</a>
+    <nav aria-label="Main"><a href="#create">Create</a><a href="#gallery">Gallery</a><a href="#scenes">Scenes</a><a href="#magnific">Magnific</a><a href="#connect">Connect</a></nav>
+    <button id="theme" type="button" class="quiet icon"></button>
+    <button id="logout" class="quiet">Sign out</button>
   </header>
 
-  <main id="view-create" class="create">
-    <div class="toolbar full"><div><h1>New mockup</h1><p class="muted">Pick pages, scenes and a background, then generate.</p></div>
-      <button id="reset" type="button">Start over</button></div>
-    <div class="steps">
-      <section class="card">
-        <h2><b>1</b>Website</h2>
-        <form id="find" class="row"><input id="url" placeholder="yoursite.ie" required><button>Find pages</button></form>
-        <div id="finding" class="busy" hidden><progress></progress><small>Reading the website…</small></div>
-        <div class="row links" id="pagetools" hidden><button type="button" id="all">Select all</button><button type="button" id="none">Clear</button><small id="pcount"></small></div>
-        <ul id="pages" class="pages"></ul>
-        <label class="inline" id="modewrap" hidden>Layout
-          <select id="mode"><option value="pages">One image per page</option><option value="mix">Different page on each device</option></select></label>
-      </section>
-      <section class="card">
-        <h2><b>2</b>Scenes</h2>
-        <div id="pick" class="grid small"></div><p id="bgnote" class="muted" hidden>This scene's background cannot be separated, so it keeps its original one.</p>
-      </section>
-      <section class="card">
-        <h2><b>3</b>Background</h2>
-        <div class="tabs" id="bgtabs">
-          <button data-bg="original" class="on">Original</button><button data-bg="color">Colour</button>
-          <button data-bg="gradient">Gradient</button><button data-bg="image">Image</button><button data-bg="transparent">None</button>
-        </div>
-        <div id="bg-color" class="opts" hidden>
-          <div class="swatches"></div><label class="inline">Custom <input type="color" id="c1" value="#f1ede7"></label></div>
-        <div id="bg-gradient" class="opts" hidden>
-          <div class="swatches grads"></div>
-          <label class="inline">From <input type="color" id="g1" value="#1f4037"></label>
-          <label class="inline">To <input type="color" id="g2" value="#99f2c8"></label>
-          <label class="inline">Angle <input type="range" id="angle" min="0" max="360" value="135"></label>
-          <label class="inline">Style <select id="gstyle"><option value="linear">Linear</option><option value="radial">Radial</option></select></label></div>
-        <div id="bg-image" class="opts" hidden>
-          <input type="file" id="bgfile" accept="image/*">
-          <label class="inline">Blur <input type="range" id="blur" min="0" max="40" value="0"></label>
-          <form id="genbg" class="row"><input id="bgprompt" placeholder="Or describe one: soft oak desk, morning light"><button>Generate with Magnific</button></form>
-          <small>Generating uses Magnific credits.</small></div>
-      </section>
-      <section class="card">
-        <h2><b>4</b>Output</h2>
-        <div class="row"><label class="grow">Name <input id="name" placeholder="Defaults to the site address"></label>
-          <select id="width"><option value="1600">1600 px</option><option value="2400" selected>2400 px</option><option value="6000">Full size</option></select>
-          <select id="format"><option value="webp">WebP</option><option value="jpg">JPG</option><option value="png">PNG</option></select></div>
-        <small id="namehint"></small>
-        <button id="go" class="primary wide">Generate mockups</button>
+  <main id="view-create" class="studio">
+    <section class="panel" aria-label="Mockup settings">
+      <div class="settings">
+        <section>
+          <h2>Website</h2>
+          <form id="find" class="joined"><input id="url" aria-label="Website address" placeholder="yoursite.ie" autocomplete="url" required><button>Find pages</button></form>
+          <progress id="finding" aria-label="Reading the website" hidden></progress>
+          <p id="finderr" class="error" role="alert"></p>
+          <div id="pagewrap" hidden>
+            <div class="listhead"><span id="pagecount"></span><button type="button" id="all" class="text"></button></div>
+            <ul id="pages" class="pages"></ul>
+            <button type="button" id="more" class="text"></button>
+            <div class="seg" id="mode" role="radiogroup" aria-label="Layout">
+              <label><input type="radio" name="mode" value="pages" checked><span>One image per page</span></label>
+              <label><input type="radio" name="mode" value="mix"><span>Mix pages on devices</span></label>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>Scene</h2>
+          <div id="pick" class="picks"></div>
+          <small id="bgnote" hidden>This scene's background cannot be separated, so it keeps its original one.</small>
+        </section>
+        <section>
+          <h2>Background</h2>
+          <div class="bgs" id="bgtabs" role="radiogroup" aria-label="Background">
+            <label><input type="radio" name="bg" value="original" checked><span><i class="b-original"></i>Original</span></label>
+            <label><input type="radio" name="bg" value="color"><span><i class="b-color"></i>Colour</span></label>
+            <label><input type="radio" name="bg" value="gradient"><span><i class="b-gradient"></i>Gradient</span></label>
+            <label><input type="radio" name="bg" value="image"><span><i class="b-image"></i>Image</span></label>
+            <label><input type="radio" name="bg" value="transparent"><span><i class="b-none"></i>None</span></label>
+          </div>
+          <div id="bg-color" class="opts" hidden>
+            <div class="swatches"></div><label class="inline">Custom<input type="color" id="c1" value="#f1ede7"></label></div>
+          <div id="bg-gradient" class="opts" hidden>
+            <div class="swatches grads"></div>
+            <div class="inlines"><label class="inline">From<input type="color" id="g1" value="#1f4037"></label>
+            <label class="inline">To<input type="color" id="g2" value="#99f2c8"></label>
+            <label class="inline">Style<select id="gstyle"><option value="linear">Linear</option><option value="radial">Radial</option></select></label></div>
+            <label class="slider">Angle<input type="range" id="angle" min="0" max="360" value="135"><output>135°</output></label></div>
+          <div id="bg-image" class="opts" hidden>
+            <label class="button"><svg class="i"><use href="#i-upload"/></svg><span id="bgname">Upload an image</span><input type="file" id="bgfile" accept="image/*" class="sr"></label>
+            <form id="genbg" class="joined"><input id="bgprompt" aria-label="Describe a background" placeholder="Or describe one: soft oak desk"><button>Generate</button></form>
+            <small>Generating uses Magnific credits.</small>
+            <p id="bgerr" class="error" role="alert"></p>
+            <label class="slider">Blur<input type="range" id="blur" min="0" max="40" value="0"><output>0</output></label></div>
+        </section>
+        <section>
+          <h2>Output</h2>
+          <div class="output">
+            <label class="field wide">Name<input id="name" placeholder="Uses the site address if empty"></label>
+            <label class="field">Width<select id="width"><option value="1600">1600 px</option><option value="2400" selected>2400 px</option><option value="6000">Full size</option></select></label>
+            <label class="field">Format<select id="format"><option value="webp">WebP</option><option value="jpg">JPG</option><option value="png">PNG</option></select></label>
+            <small id="namehint" class="wide"></small>
+          </div>
+        </section>
+      </div>
+      <div class="go">
+        <div class="gorow"><p id="summary" aria-live="polite"></p><button id="reset" type="button" class="text">Start over</button></div>
+        <button id="go" class="primary big">Generate</button>
         <p class="error" id="goerr" role="alert"></p>
-      </section>
-    </div>
-    <aside>
-      <div class="card stage" id="stage"><img id="preview" alt="Scene preview" hidden><p id="nopreview" class="muted">Pick a scene to preview it.</p><div class="spinner" id="pspin" hidden></div></div>
-      <div class="card" id="progress" hidden><p id="ptext"></p><progress id="pbar" max="1" value="0"></progress></div>
-      <div id="results" class="grid"></div>
-    </aside>
+      </div>
+    </section>
+
+    <section class="stage" aria-label="Preview">
+      <div class="stagebar">
+        <div class="what"><div id="stitle"></div><small id="smeta"></small></div>
+        <div class="acts" id="sacts"></div>
+      </div>
+      <div class="canvas" id="canvas"><img id="preview" alt="" hidden>
+        <div id="nopreview" class="empty" hidden><h2>No scene to show</h2><p>Pick a scene on the left, or upload a Photoshop mockup to start.</p><a class="button" href="#scenes">Go to Scenes</a></div></div>
+      <div class="job" id="job" hidden>
+        <div class="jobhead"><p id="ptext" aria-live="polite"></p><button type="button" id="dlall" hidden><svg class="i"><use href="#i-download"/></svg>Download all</button></div>
+        <progress id="pbar" max="1" value="0"></progress>
+        <div class="strip" id="strip"></div>
+      </div>
+    </section>
   </main>
 
-  <main id="view-gallery" hidden>
-    <div class="toolbar"><h1>Gallery</h1><input id="search" placeholder="Search site or project"></div>
-    <div id="gallery" class="grid"></div>
+  <main id="view-gallery" class="page" hidden>
+    <div class="toolbar"><h1>Gallery</h1><label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" type="search" aria-label="Search mockups" placeholder="Search site or project"></label></div>
+    <div id="gallery"></div>
   </main>
 
-  <main id="view-scenes" hidden>
+  <main id="view-scenes" class="page" hidden>
     <div class="toolbar"><h1>Scenes</h1>
-      <label class="button primary">Upload PSDs<input type="file" id="psd" accept=".psd,.psb" multiple hidden></label></div>
-    <p class="muted">Each screen must be a smart object. Untick anything that should not receive a screenshot.</p>
-    <div id="uploading" class="card" hidden><p id="utext"></p><progress id="ubar" max="100"></progress></div>
-    <div id="scenes" class="grid"></div>
+      <label class="button primary"><svg class="i"><use href="#i-upload"/></svg>Upload PSDs<input type="file" id="psd" accept=".psd,.psb" multiple class="sr"></label></div>
+    <p class="lead">Upload Photoshop mockups, or drop them anywhere on this page. Each screen must be a smart object. Switch off any screen that should not get a screenshot.</p>
+    <div id="uploading" class="upload" hidden><p></p><progress max="1" value="0"></progress></div>
+    <div id="scenes" class="cards"></div>
   </main>
 
-  <main id="view-magnific" hidden>
-    <div class="toolbar"><h1>Magnific</h1><form id="mfind" class="row"><input id="msearch" placeholder="Search your creations"><button>Search</button></form></div>
-    <p class="muted" id="mstatus">Make mockups in Magnific, then add them to your gallery here.</p>
-    <div id="mlib" class="grid"></div>
+  <main id="view-magnific" class="page" hidden>
+    <div class="toolbar"><h1>Magnific</h1><form id="mfind" class="joined"><input id="msearch" type="search" aria-label="Search your creations" placeholder="Search your creations"><button>Search</button></form></div>
+    <p class="lead" id="mstatus"></p>
+    <div id="mlib" class="cards"></div>
     <button id="mmore" hidden>Load more</button>
   </main>
 
-  <main id="view-connect" hidden>
+  <main id="view-connect" class="page" hidden>
     <div class="toolbar"><h1>Connect</h1></div>
-    <section class="card narrow"><h2>Magnific</h2>
-      <p id="m-state" class="muted"></p>
-      <p><button id="m-connect" type="button" class="primary">Connect Magnific</button> <button id="m-disconnect" type="button" class="ghost" hidden>Disconnect</button></p></section>
-    <section class="card narrow"><h2>WordPress</h2>
-      <p>Install the <em>Heaventree Mockups</em> plugin, then under Settings → Heaventree Mockups paste:</p>
-      <label>App address<input readonly id="c-url"></label>
-      <label>API token<span class="row"><input readonly id="c-token" type="password"><button id="reveal" type="button">Show</button></span></label></section>
-    <section class="card narrow"><h2>MCP (Claude and other assistants)</h2>
-      <p>In Claude, add a custom connector with this address, press Connect and enter your app password. Tools that only take a header can use <code>Authorization: Bearer &lt;API token&gt;</code>.</p>
-      <label>MCP address<input readonly id="c-mcp"></label></section>
+    <section class="conn"><div><h2>Magnific</h2><p id="m-state"></p></div>
+      <div class="inlines"><button id="m-connect" type="button" class="primary">Connect Magnific</button><button id="m-disconnect" type="button" class="quiet" hidden>Disconnect</button></div></section>
+    <section class="conn"><div><h2>WordPress</h2>
+      <p>Install the Heaventree Mockups plugin, then paste these under Settings → Heaventree Mockups.</p></div>
+      <div><label class="field">App address<span class="joined"><input readonly id="c-url"><button type="button" data-copy="c-url">Copy</button></span></label>
+      <label class="field">API token<span class="joined"><input readonly id="c-token" type="password"><button id="reveal" type="button">Show</button><button type="button" data-copy="c-token">Copy</button></span></label></div></section>
+    <section class="conn"><div><h2>Claude and other assistants</h2>
+      <p>In Claude, add a custom connector with this address, press Connect and enter your app password. Tools that only take a header can use <code>Authorization: Bearer &lt;API token&gt;</code>.</p></div>
+      <div><label class="field">MCP address<span class="joined"><input readonly id="c-mcp"><button type="button" data-copy="c-mcp">Copy</button></span></label></div></section>
   </main>
 </div>
-<script src="app.js"></script>
+
+<dialog id="viewer" tabindex="-1" aria-label="Mockup">
+  <div class="stagebar"><div class="what"><div id="vtitle"></div><small id="vmeta"></small></div><div class="acts" id="vacts"></div></div>
+  <div class="canvas"><button type="button" id="vprev" class="icon" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button><img id="vimg" alt=""><button type="button" id="vnext" class="icon" aria-label="Next"><svg class="i"><use href="#i-next"/></svg></button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js?v=3"></script>
 </body></html>
