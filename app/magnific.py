@@ -170,12 +170,71 @@ def _json(text):
         return None
 
 
-def library(query: str = "", page: int = 1):
+def is_stock_psd(url) -> bool:
+    """A saved stock PSD is listed with its preview picture, filed under a PSD folder."""
+    parts = urlsplit(url or "")
+    return parts.path.startswith(("/free-psd/", "/premium-psd/"))
+
+
+def _file_name(url: str) -> str:
+    return urlsplit(url).path.rsplit("/", 1)[-1]
+
+
+def find_stock_psd(url: str):
+    """The stock item behind a saved preview. Returns (stock id, title)."""
+    name = _file_name(url)
+    words = re.sub(r"_[\d-]+\.\w+$", "", name).replace("-", " ")[:100]
+    for page in (1, 2, 3):
+        structured, text = call("stock_search", {"query": words, "content_type": "psd", "page": page})
+        data = structured if isinstance(structured, dict) else _json(text)
+        for item in (data or {}).get("items", []):
+            if _file_name(item.get("previewUrl", "")) == name:
+                return int(item["id"]), str(item.get("title") or words)
+    raise ValueError("Could not find the original PSD in Magnific stock. Download it there and upload it under Scenes.")
+
+
+def stock_source(stock_id: int, path, limit: int):
+    """Download the layered original (a ZIP) of a stock PSD to path."""
+    structured, text = call("stock_download", {"id": stock_id, "type": "psd", "format": "source"})
+    data = structured if isinstance(structured, dict) else _json(text)
+    url = (data or {}).get("downloadUrl", "")
+    if urlsplit(url).scheme != "https":
+        raise ValueError("Magnific did not give a download link for that PSD.")
+    size = 0
+    with httpx.Client(timeout=120, follow_redirects=True) as client, client.stream("GET", url) as r:
+        if r.status_code != 200:
+            raise ValueError(f"Magnific's download failed ({r.status_code}).")
+        with open(path, "wb") as out:
+            for chunk in r.iter_bytes(1 << 20):
+                size += len(chunk)
+                if size > limit:
+                    raise ValueError("That PSD is too large.")
+                out.write(chunk)
+
+
+def mockups_folder():
+    """The person's Magnific project called "Mockups", if there is one."""
+    structured, text = call("folders_list", {"depth": 3})
+    data = structured if isinstance(structured, dict) else _json(text)
+    queue_ = list((data or {}).get("items", []))
+    while queue_:
+        node = queue_.pop(0)
+        if str(node.get("name", "")).strip().lower() in ("mockups", "mockup"):
+            return node.get("reference")
+        queue_ += node.get("children") or []
+    return None
+
+
+def library(query: str = "", page: int = 1, scope: str = "mockups"):
     args = {"fileType": "image", "perPage": 24, "page": max(page, 1), "full": True}
     if query:
         args["query"] = query[:100]
+    folder = mockups_folder() if scope == "mockups" else None
+    if folder:
+        args.update({"from": "project-root", "reference": folder})
     return [{"id": r["identifier"], "name": r.get("name") or r["identifier"],
-             "thumb": r.get("thumbnailUrl") or r.get("previewUrl")}
+             "thumb": r.get("thumbnailUrl") or r.get("previewUrl"),
+             "psd": is_stock_psd(r.get("url"))}
             for r in parse_items(*call("creations_search", args))]
 
 

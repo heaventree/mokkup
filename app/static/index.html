@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Heaventree Mockup Engine</title><link rel="stylesheet" href="style.css?v=3"></head>
+<title>Heaventree Mockup Engine</title><link rel="stylesheet" href="style.css?v=4"></head>
 <body>
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-logo" viewBox="0 0 24 24"><rect x="2" y="4" width="15" height="11" rx="2"/><path d="M6 19h6"/><rect x="15" y="9" width="7" height="12" rx="2" fill="currentColor"/></symbol>
@@ -125,7 +125,7 @@
   </main>
 
   <main id="view-magnific" class="page" hidden>
-    <div class="toolbar"><h1>Magnific</h1><form id="mfind" class="joined"><input id="msearch" type="search" aria-label="Search your creations" placeholder="Search your creations"><button>Search</button></form></div>
+    <div class="toolbar"><h1>Magnific</h1><select id="mscope" aria-label="Which creations to show"><option value="mockups">Mockups folder</option><option value="all">Everything</option></select><form id="mfind" class="joined"><input id="msearch" type="search" aria-label="Search your creations" placeholder="Search your creations"><button>Search</button></form></div>
     <p class="lead" id="mstatus"></p>
     <div id="mlib" class="cards"></div>
     <button id="mmore" hidden>Load more</button>
@@ -150,5 +150,5 @@
   <div class="canvas"><button type="button" id="vprev" class="icon" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button><img id="vimg" alt=""><button type="button" id="vnext" class="icon" aria-label="Next"><svg class="i"><use href="#i-next"/></svg></button></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body></html>

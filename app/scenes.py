@@ -127,14 +127,32 @@ def _screen(layer, W, H, plate):
     original = _inner_image(layer)
     h, w = original.shape[:2]
     pixels = _rgba(layer)
-    if max(w, h) < 500 or pixels is None:     # watch faces, small decorations
-        return None
-    alpha = _paste(pixels[..., 3], layer.bbox, W, H)
-    if layer.has_mask() and not layer.mask.disabled:
-        mask = layer.mask.topil()
-        if mask is not None:
-            alpha *= _paste(np.asarray(mask, np.float32) / 255, layer.mask.bbox, W, H,
-                            layer.mask.background_color / 255)
+    empty = pixels is None or not pixels.size     # a design slot nobody has filled yet
+    if max(w, h) < 500 or (empty and layer.blend_mode.name != "MULTIPLY"):
+        return None                               # watch faces, small decorations
+    alpha = np.zeros((H, W), np.float32) if empty else _paste(pixels[..., 3], layer.bbox, W, H)
+    mask = None
+    if layer.has_mask() and not layer.mask.disabled and layer.mask.topil() is not None:
+        mask = _paste(np.asarray(layer.mask.topil(), np.float32) / 255, layer.mask.bbox, W, H,
+                      layer.mask.background_color / 255)
+        alpha *= mask
+
+    # Some files put only lettering in the smart object and multiply it over a painted
+    # white screen. There the whole placed rectangle is the screen, not just the letters.
+    printed = None
+    if layer.blend_mode.name == "MULTIPLY":
+        area = np.zeros((H, W), np.uint8)
+        cv2.fillConvexPoly(area, np.int32(np.round(np.float32(so.transform_box).reshape(4, 2))), 1)
+        if area.sum() and (alpha[area > 0] > 0.5).mean() < 0.6:
+            printed = cv2.dilate((alpha > 0.01).astype(np.uint8), np.ones((7, 7), np.uint8))
+            alpha = area.astype(np.float32) * (1 if mask is None else mask)
+            # keep off the bezel: colour layers beside the slot are masked to the frame around it
+            for s in layer.parent:
+                if s.kind == "solidcolorfill" and s.has_mask() and s.mask.topil() is not None:
+                    frame = _paste(np.asarray(s.mask.topil(), np.float32) / 255, s.mask.bbox, W, H,
+                                   s.mask.background_color / 255)
+                    if frame[area > 0].mean() < 0.5:
+                        alpha *= 1 - frame
     ys, xs = np.nonzero(alpha > 0.002)
     if len(ys) < 500:
         return None
@@ -155,13 +173,19 @@ def _screen(layer, W, H, plate):
         clips.append((full[..., :3], full[..., 3:] * c.opacity / 255, c.blend_mode.name))
     glare = _glare(layer, box)
     quad = [float(v) for v in so.transform_box]
+    if printed is not None:
+        # what lies under the lettering, with the lettering painted out
+        under = (plate[y0:y1, x0:x1] * 255 + .5).astype(np.uint8)
+        under = cv2.inpaint(under, printed[y0:y1, x0:x1] * 255, 5, cv2.INPAINT_TELEA)
+        clips = [(under.astype(np.float32) / 255, np.ones(a.shape + (1,), np.float32), "MULTIPLY")]
+        glare = np.zeros_like(a)
 
     # One colour-grade correction per channel: fit our render of the placeholder to Photoshop's.
     ours = apply_screen(warp_into(original, quad, box), glare, clips, 1.0, 0.0)
     target = plate[y0:y1, x0:x1]
     core = cv2.erode((a > 0.99).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     slope, offset = np.ones(3, np.float32), np.zeros(3, np.float32)
-    if core.sum() > 200:
+    if printed is None and core.sum() > 200:
         for ch in range(3):
             x, y = ours[..., ch][core], target[..., ch][core]
             A, wt = np.stack([x, np.ones_like(x)], 1), np.ones_like(y)
@@ -197,6 +221,15 @@ def _visible(layer):
             return False
         node = node.parent
     return True
+
+
+def _opacity(layer):
+    """How strongly a layer shows, including the groups it sits in (0 to 1)."""
+    out, node = 1.0, layer
+    while node is not None and node.parent is not None:
+        out *= node.opacity / 255
+        node = node.parent
+    return out
 
 
 def _background_layers(psd, screens, W, H):
@@ -319,6 +352,8 @@ def ingest(psd_path, out_dir):
             continue
         if re.search(r"watch", l.name, re.I):
             continue
+        if _opacity(l) < 0.5:                 # hidden "edit here" helpers and faint reflections
+            continue
         try:
             s = _screen(l, W, H, plate)
         except Exception as exc:              # one odd layer must not lose the whole PSD
@@ -349,12 +384,15 @@ def ingest(psd_path, out_dir):
     plate = clean.astype(np.float32) / 255
     background = _background_layers(psd, screen_layers, W, H)
     matte = _matte(psd, W, H, background)
-    exact = _exact_background(psd, background, W, H)
+    # a device painted into the background layer cannot be separated from it
+    separable = (_matte(psd, W, H, background + screen_layers) > 0.5).mean() > 0.005
+    # redrawing the background is memory-hungry, so only do it when it can be used
+    exact = _exact_background(psd, background, W, H) if separable else None
     free = matte < 0.02
     if exact is not None and (free.sum() < 500 or np.median(np.abs(plate - exact)[free]) > 0.02):
         exact = None                          # our render does not match the file; do not rely on it
     oldbg = exact if exact is not None else _smooth_background(plate, matte)
-    swappable = oldbg is not None and (matte > 0.98).mean() < 0.9
+    swappable = separable and oldbg is not None and (matte > 0.98).mean() < 0.9
 
     demo = swappable and _is_patterned(plate, matte)
     if demo:

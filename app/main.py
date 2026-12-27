@@ -331,8 +331,8 @@ def magnific_disconnect():
 
 
 @app.get("/api/magnific/library", dependencies=[Depends(auth)])
-def magnific_library(search: str = "", page: int = 1):
-    return magnific.library(search, page)
+def magnific_library(search: str = "", page: int = 1, scope: str = "mockups"):
+    return magnific.library(search, page, scope)
 
 
 class Creation(BaseModel):
@@ -342,6 +342,11 @@ class Creation(BaseModel):
 @app.post("/api/magnific/import", dependencies=[Depends(auth)])
 def magnific_import(body: Creation):
     return service.import_from_magnific(body.id)
+
+
+@app.post("/api/magnific/scene", dependencies=[Depends(auth)])
+def magnific_scene(body: Creation):
+    return service.scene_from_magnific(body.id)
 
 
 class Prompt(BaseModel):

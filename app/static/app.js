@@ -401,8 +401,9 @@ async function loadLibrary(reset) {
     const { connected } = await api("magnific");
     if (seq !== mseq) return;
     $("#mfind").hidden = !connected;
+    $("#mscope").hidden = !connected;
     if (!connected) { $("#mstatus").textContent = ""; $("#mmore").hidden = true; $("#mlib").replaceChildren(empty("Magnific is not connected", "Connect it to bring your Magnific mockups into the gallery.", el("a", { className: "button primary", href: "#connect" }, "Go to Connect"))); return; }
-    const items = await api(`magnific/library?page=${mpage}&search=${encodeURIComponent($("#msearch").value)}`);
+    const items = await api(`magnific/library?scope=${$("#mscope").value}&page=${mpage}&search=${encodeURIComponent($("#msearch").value)}`);
     if (seq !== mseq) return;
     $("#mlib").append(...items.map(i => {
       const add = el("button", { type: "button" }, "Add");
@@ -410,14 +411,24 @@ async function loadLibrary(reset) {
       add.onclick = async () => { add.disabled = true; add.textContent = "Adding…";
         try { await api("magnific/import", { method: "POST", body: { id: i.id } }); add.textContent = "Added"; toast("Added to your gallery."); }
         catch (e) { add.disabled = false; add.textContent = "Add"; toast(e.message); } };
-      return el("figure", {}, el("div", { className: "pic" }, ...(i.thumb ? [el("img", { src: i.thumb, alt: "", loading: "lazy", referrerPolicy: "no-referrer" })] : [])), el("figcaption", { className: "cap" }, el("div", {}, el("strong", { title: i.name }, i.name)), add));
+      const acts = [add];
+      if (i.psd) {
+        const scene = el("button", { type: "button", className: "primary" }, "Add PSD");
+        scene.setAttribute("aria-label", `Add ${i.name} as an editable scene`);
+        scene.onclick = async () => { scene.disabled = true; scene.textContent = "Finding…";
+          try { await api("magnific/scene", { method: "POST", body: { id: i.id } }); scene.textContent = "In Scenes"; toast("Downloading the PSD. Watch it under Scenes."); }
+          catch (e) { scene.disabled = false; scene.textContent = "Add PSD"; toast(e.message); } };
+        acts.unshift(scene);
+      }
+      return el("figure", {}, el("div", { className: "pic" }, ...(i.thumb ? [el("img", { src: i.thumb, alt: "", loading: "lazy", referrerPolicy: "no-referrer" })] : [])), el("figcaption", { className: "cap" }, el("div", {}, el("strong", { title: i.name }, i.name)), ...acts));
     }));
     if (!$("#mlib").children.length) $("#mlib").append(empty("Nothing found", "Try a different search."));
     $("#mmore").hidden = items.length < 24;
-    $("#mstatus").textContent = "Add any of your Magnific images to the gallery.";
+    $("#mstatus").textContent = "Add PSD brings in the editable mockup as a scene. Add copies the picture to your gallery.";
   } catch (e) { if (seq === mseq) { $("#mstatus").textContent = e.message; $("#mmore").hidden = true; } }
   finally { $("#mmore").disabled = false; }
 }
+$("#mscope").onchange = () => loadLibrary(true);
 $("#mfind").onsubmit = e => { e.preventDefault(); loadLibrary(true); };
 $("#mmore").onclick = () => { mpage++; loadLibrary(false); };
 

@@ -88,6 +88,21 @@ def import_from_magnific(identifier: str):
     return image_out(db.put("images", image))
 
 
+def scene_from_magnific(identifier: str):
+    """Turn a saved stock PSD into an editable scene; the download happens in the background."""
+    rows = magnific.parse_items(*magnific.call("creations_get", {"creationIdentifier": identifier}))
+    url = rows[0].get("url") if rows else ""
+    if not magnific.is_stock_psd(url):
+        raise ValueError("Only saved stock PSDs can become scenes.")
+    stock_id, title = magnific.find_stock_psd(url)
+    for scene in db.all_("scenes"):
+        if scene.get("stock_id") == stock_id and scene.get("status") != "failed":
+            raise ValueError("That PSD is already in your scenes.")
+    scene = db.put("scenes", {"name": title[:80], "status": "importing", "screens": [], "stock_id": stock_id})
+    jobs.submit({"type": "import", "scene_id": scene["id"]})
+    return scene
+
+
 def magnific_background(prompt: str):
     """Generate a backdrop with Magnific and store it as an uploaded background."""
     identifier = magnific.generate(prompt + ". Empty backdrop for product photography: no devices, no text.")

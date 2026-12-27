@@ -1,7 +1,7 @@
 """One background worker: PSD imports and mockup generation run one at a time."""
-import queue, shutil, threading, traceback
+import queue, shutil, threading, traceback, zipfile
 from PIL import Image
-from . import config, db, scenes, render, capture
+from . import config, db, scenes, render, capture, magnific
 
 _q: "queue.Queue[str]" = queue.Queue()
 
@@ -22,12 +22,40 @@ def source_psd(scene_id):
     return config.DATA / "scenes" / scene_id / "source.psd"
 
 
+def extract_psd(archive, target, limit):
+    """Write the largest PSD inside a stock ZIP to target."""
+    with zipfile.ZipFile(archive) as z:
+        found = [i for i in z.infolist()
+                 if i.filename.lower().endswith((".psd", ".psb")) and not i.filename.startswith("__MACOSX")]
+        if not found:
+            raise ValueError("The download has no PSD in it.")
+        member = max(found, key=lambda i: i.file_size)
+        if member.file_size > limit:
+            raise ValueError("That PSD is too large.")
+        with z.open(member) as src, open(target, "wb") as out:
+            shutil.copyfileobj(src, out, 1 << 20)
+
+
+def _fetch_stock(scene, target):
+    limit = config.MAX_PSD_MB * 1024 * 1024
+    archive = target.with_suffix(".zip")
+    try:
+        magnific.stock_source(scene["stock_id"], archive, limit)
+        extract_psd(archive, target, limit)
+    finally:
+        archive.unlink(missing_ok=True)
+
+
 def _import_scene(job):
     scene = db.get("scenes", job["scene_id"])
     upload = config.DATA / "uploads" / f"{scene['id']}.psd"
     kept = source_psd(scene["id"])
     psd = upload if upload.exists() else kept
     try:
+        if scene.get("stock_id") and not psd.exists() and not kept.exists():
+            _update(job, progress="Downloading from Magnific", total=1)
+            psd = upload
+            _fetch_stock(scene, upload)
         _update(job, progress="Reading layers", total=1)
         info = scenes.ingest(psd, config.DATA / "scenes" / scene["id"])
         if psd == upload:

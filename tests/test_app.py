@@ -154,3 +154,44 @@ def test_painted_checkerboard_is_treated_as_background():
 def test_file_names_come_from_the_title():
     assert service.filename({"title": "heaventree.ie - Web Design", "format": "webp"}) == "heaventree-ie-web-design.webp"
     assert service.filename({"title": "???", "format": "png"}) == "mockup.png"
+
+
+def test_saved_stock_psd_is_matched_and_unpacked(tmp_path, monkeypatch):
+    from app import jobs, magnific
+    import zipfile
+
+    url = "https://img.magnific.com/premium-psd/laptop-mock-up-black-room_110893-1668.jpg"
+    assert magnific.is_stock_psd(url)
+    assert not magnific.is_stock_psd("https://img.magnific.com/premium-vector/a_1-2.jpg")
+
+    def fake_call(tool, args):
+        assert args["query"] == "laptop mock up black room"
+        return {"items": [{"id": 1, "previewUrl": "https://x/free-psd/other_1-2.jpg"},
+                          {"id": 5141137, "title": "Laptop", "previewUrl": url}]}, ""
+    monkeypatch.setattr(magnific, "call", fake_call)
+    assert magnific.find_stock_psd(url) == (5141137, "Laptop")
+
+    archive = tmp_path / "a.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("license.txt", "x")
+        z.writestr("../evil/small.psd", "1")
+        z.writestr("mockup/big.psd", "12345")
+    jobs.extract_psd(archive, tmp_path / "out.psd", 100)
+    assert (tmp_path / "out.psd").read_text() == "12345"
+
+
+def test_library_reads_the_mockups_folder(monkeypatch):
+    from app import magnific
+
+    seen = []
+
+    def fake_call(tool, args):
+        if tool == "folders_list":
+            return {"items": [{"name": "Personal", "reference": "p", "children": [{"name": "MOCKUPS", "reference": "m"}]}]}, ""
+        seen.append(args)
+        return {"items": [{"identifier": "a", "url": "https://img.magnific.com/free-psd/a_1-2.jpg"}]}, ""
+    monkeypatch.setattr(magnific, "call", fake_call)
+    assert magnific.library()[0]["psd"]
+    assert seen[-1]["from"] == "project-root" and seen[-1]["reference"] == "m"
+    magnific.library(scope="all")
+    assert "reference" not in seen[-1]
