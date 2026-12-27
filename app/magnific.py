@@ -180,12 +180,13 @@ def _file_name(url: str) -> str:
     return urlsplit(url).path.rsplit("/", 1)[-1]
 
 
-def find_stock_psd(url: str):
+def find_stock_psd(url: str, title: str = ""):
     """The stock item behind a saved preview. Returns (stock id, title)."""
     name = _file_name(url)
     words = re.sub(r"_[\d-]+\.\w+$", "", name).replace("-", " ")[:100]
-    for page in (1, 2, 3):
-        structured, text = call("stock_search", {"query": words, "content_type": "psd", "page": page})
+    queries = dict.fromkeys(q for q in (title.strip()[:100], words) if q)
+    for query, page in ((q, p) for q in queries for p in (1, 2, 3)):
+        structured, text = call("stock_search", {"query": query, "content_type": "psd", "page": page})
         data = structured if isinstance(structured, dict) else _json(text)
         for item in (data or {}).get("items", []):
             if _file_name(item.get("previewUrl", "")) == name:

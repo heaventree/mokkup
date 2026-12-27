@@ -94,7 +94,7 @@ def scene_from_magnific(identifier: str):
     url = rows[0].get("url") if rows else ""
     if not magnific.is_stock_psd(url):
         raise ValueError("Only saved stock PSDs can become scenes.")
-    stock_id, title = magnific.find_stock_psd(url)
+    stock_id, title = magnific.find_stock_psd(url, rows[0].get("name") or "")
     for scene in db.all_("scenes"):
         if scene.get("stock_id") == stock_id and scene.get("status") != "failed":
             raise ValueError("That PSD is already in your scenes.")
