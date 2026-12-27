@@ -1,5 +1,6 @@
 :root{--bg:#f5f4f1;--card:#fff;--ink:#171a18;--muted:#6b716d;--line:#e3e1dc;--accent:#1f6f4a;--on:#e7f2ec}
-@media(prefers-color-scheme:dark){:root{--bg:#101211;--card:#191c1a;--ink:#eceeec;--muted:#98a09b;--line:#2c302e;--accent:#4fb987;--on:#1d2d25}}
+:root{--check:#d9d9d9;--shadow:0 1px 2px #0000000d,0 8px 24px #0000000a;color-scheme:light}
+:root[data-theme=dark]{--bg:#101211;--card:#191c1a;--ink:#eceeec;--muted:#98a09b;--line:#2c302e;--accent:#4fb987;--on:#1d2d25;--check:#2c302e;--shadow:none;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
 body{font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 header{display:flex;gap:2rem;align-items:center;padding:.7rem 1.5rem;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
@@ -38,3 +39,24 @@ progress{width:100%;accent-color:var(--accent)}
 
 .consent{display:grid;place-items:center;min-height:90vh}
 .consent input{display:block;width:100%;margin-top:6px}
+
+.card{box-shadow:var(--shadow)}
+.create>.full{grid-column:1/-1;margin:0}
+h1{letter-spacing:-.01em}
+.checker{background:repeating-conic-gradient(var(--check) 0 25%,transparent 0 50%) 0 0/20px 20px;border-radius:8px}
+.stage{position:relative}.spinner{position:absolute;width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+progress{height:8px;appearance:none;border:0;border-radius:99px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent);transition:width .4s}progress::-moz-progress-bar{background:var(--accent)}
+progress:indeterminate{background:linear-gradient(90deg,var(--line) 30%,var(--accent) 50%,var(--line) 70%) 0 0/200% 100%;animation:slide 1.2s linear infinite}
+progress:indeterminate::-webkit-progress-bar{background:transparent}progress:indeterminate::-moz-progress-bar{background:transparent}
+@keyframes slide{from{background-position:100% 0}to{background-position:-100% 0}}
+.busy{display:grid;gap:.3rem;margin-top:.8rem}
+.links{margin-top:.8rem}.links button{padding:.2rem .6rem;font-size:.85rem}
+.grow{flex:1;min-width:180px;margin:0}
+input.title{width:100%;font-weight:600;border-color:transparent;background:transparent;padding:.2rem .4rem;margin-left:-.4rem}
+input.title:hover,input.title:focus{border-color:var(--line)}
+a.button.primary{color:var(--card)}
+#uploading{margin-bottom:1rem;display:grid;gap:.5rem}
+.button,button{transition:border-color .15s,background .15s}
+.grow{flex-basis:100%}.grow input{width:100%}

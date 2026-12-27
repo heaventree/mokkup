@@ -199,13 +199,72 @@ def _visible(layer):
     return True
 
 
-def _matte(psd, W, H):
+def _background_layers(psd, screens, W, H):
+    """Layers that are backdrop rather than device: fills, layers named as background, and
+    large layers running off the canvas underneath the first screen."""
+    layers = list(psd.descendants())
+    position = {id(l): n for n, l in enumerate(layers)}
+    first = min((position[id(s)] for s in screens), default=len(layers))
+    found = []
+    for n, l in enumerate(layers):
+        if l.is_group() or not _visible(l) or l in screens:
+            continue
+        if _is_background(l):
+            found.append(l)
+            continue
+        if n > first or l.kind not in ("pixel", "smartobject", "shape"):
+            continue
+        px = _rgba(l)
+        if px is None:
+            continue
+        # a backdrop is solid along the picture's edges; devices and their shadows are not
+        alpha = _paste(px[..., 3], l.bbox, W, H) * l.opacity / 255
+        border = np.concatenate([alpha[1], alpha[-2], alpha[:, 1], alpha[:, -2]])
+        if (border > 0.98).mean() > 0.3:
+            found.append(l)
+    return found
+
+
+def _exact_background(psd, layers, W, H):
+    """Render only the background layers, flattened on white like the saved preview."""
+    if not layers:
+        return None
+    wanted = set()
+    for l in layers:
+        node = l
+        while node is not None and node.parent is not None:
+            wanted.add(id(node))
+            node = node.parent
+    try:
+        img = psd.composite(force=True, layer_filter=lambda l: id(l) in wanted and l.visible)
+    except Exception as exc:
+        print(f"background layers could not be rendered: {exc}")
+        return None
+    rgba = np.asarray(img.convert("RGBA"), np.float32) / 255
+    if rgba.shape[:2] != (H, W):
+        return None
+    return rgba[..., :3] * rgba[..., 3:] + (1 - rgba[..., 3:])
+
+
+def _is_patterned(plate, matte):
+    """True when the area around the devices is busy, such as a painted 'transparency' checkerboard."""
+    small = cv2.resize(plate, (800, max(1, 800 * plate.shape[0] // plate.shape[1])), interpolation=cv2.INTER_NEAREST)
+    free = cv2.resize(matte, small.shape[1::-1], interpolation=cv2.INTER_AREA) < 0.02
+    free = cv2.erode(free.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    if free.sum() < 2000:
+        return False
+    gray = small.mean(-1)
+    detail = np.abs(gray - cv2.blur(gray, (15, 15)))
+    return bool((detail[free] > 0.02).mean() > 0.12)
+
+
+def _matte(psd, W, H, background=()):
     """Union of the opacity of every non-background, normally blended layer."""
     matte = np.zeros((H, W), np.float32)
     for l in psd.descendants():
         if l.is_group() or l.kind not in ("pixel", "smartobject", "shape") or not _visible(l):
             continue
-        if _is_background(l) or l.clipping or l.blend_mode.name not in ("NORMAL", "MULTIPLY"):
+        if l in background or _is_background(l) or l.clipping or l.blend_mode.name not in ("NORMAL", "MULTIPLY"):
             continue
         if l.tagged_blocks.get_data(Tag.BLEND_FILL_OPACITY, 255) == 0:
             continue
@@ -252,7 +311,7 @@ def ingest(psd_path, out_dir):
         raise ValueError("PSD has no saved preview. Re-save it with 'Maximize compatibility'.")
     plate = np.asarray(preview.convert("RGB"), np.float32) / 255
 
-    screens = []
+    screens, screen_layers = [], []
     for l in psd.descendants():
         if l.kind != "smartobject" or not _visible(l):
             continue
@@ -267,6 +326,7 @@ def ingest(psd_path, out_dir):
             continue
         if s:
             screens.append(s)
+            screen_layers.append(l)
     if not screens:
         raise ValueError("No replaceable screens (smart objects) found in this PSD.")
 
@@ -287,15 +347,31 @@ def ingest(psd_path, out_dir):
                 hole[max(y0 - 12, 0):y1 + 12, max(x0 - 12, 0):x1 + 12] = 255
                 clean = cv2.inpaint(clean, hole, 6, cv2.INPAINT_NS)
     plate = clean.astype(np.float32) / 255
+    background = _background_layers(psd, screen_layers, W, H)
+    matte = _matte(psd, W, H, background)
+    exact = _exact_background(psd, background, W, H)
+    free = matte < 0.02
+    if exact is not None and (free.sum() < 500 or np.median(np.abs(plate - exact)[free]) > 0.02):
+        exact = None                          # our render does not match the file; do not rely on it
+    oldbg = exact if exact is not None else _smooth_background(plate, matte)
+    swappable = oldbg is not None and (matte > 0.98).mean() < 0.9
+
+    demo = swappable and _is_patterned(plate, matte)
+    if demo:
+        # a painted checkerboard is a sales illustration, not a backdrop: replace it with white
+        shade = np.clip(plate / np.clip(oldbg, 0.02, 1), 0, 1) if exact is not None else np.ones_like(plate)
+        t = np.clip((matte - 0.85) / 0.14, 0, 1)
+        solid = (t * t * (3 - 2 * t))[..., None]
+        plate = plate * solid + shade * (1 - solid)
+        oldbg = np.ones_like(plate)
+        clean = (plate * 255 + .5).astype(np.uint8)
+
     Image.fromarray(clean).save(out_dir / "plate.png", compress_level=3)
     thumb = Image.fromarray(clean)
     thumb.thumbnail((640, 640), Image.LANCZOS)
     thumb.save(out_dir / "thumb.jpg", quality=85)
-
-    matte = _matte(psd, W, H)
-    oldbg = _smooth_background(plate, matte)
-    swappable = oldbg is not None and (matte > 0.98).mean() < 0.9
     if swappable:
         _save(out_dir / "matte.png", matte)
         _save(out_dir / "oldbg.png", oldbg)
-    return {"width": W, "height": H, "screens": meta, "background_swappable": bool(swappable)}
+    return {"width": W, "height": H, "screens": meta, "background_swappable": bool(swappable),
+            "demo_background": bool(demo)}

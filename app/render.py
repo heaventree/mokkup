@@ -84,7 +84,7 @@ def render(scene, shots, background=None, width=None, upload_path=None):
     matte = _load(folder / "matte.png", width, "L")
     oldbg = _load(folder / "oldbg.png", width)
     # how much each pixel darkens or lifts the original background (shadows, light beams)
-    shade = np.clip(plate / oldbg, 0, 1.2)
+    shade = np.clip(plate / np.clip(oldbg, 0.02, 1), 0, 1.2)
     t = np.clip((matte - 0.85) / 0.14, 0, 1)
     solid = (t * t * (3 - 2 * t))[..., None]
 

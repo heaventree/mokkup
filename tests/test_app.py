@@ -128,3 +128,29 @@ def test_connector_sign_in(client):
                                         "refresh_token": tokens["refresh_token"]}).json()
     assert tools(again["access_token"]).status_code == 200
     assert tools(tokens["access_token"]).status_code == 401
+
+
+def test_painted_checkerboard_is_treated_as_background():
+    from psd_tools import PSDImage
+    from app import scenes
+
+    W, H = 800, 600
+    yy, xx = np.mgrid[0:H, 0:W]
+    squares = np.where((xx // 20 + yy // 20) % 2, 215, 255).astype(np.uint8)[:, W // 2:]
+    psd = PSDImage.new("RGB", (W, H))
+    psd.create_pixel_layer(Image.new("RGBA", (W, H), "white"), name="Layer 1")
+    psd.create_pixel_layer(Image.fromarray(squares).convert("RGBA"), name="Layer 2", left=W // 2, top=0)
+    device = psd.create_pixel_layer(Image.new("RGBA", (300, 200), (30, 30, 30, 255)), name="Laptop", left=250, top=200)
+
+    background = scenes._background_layers(psd, [device], W, H)
+    assert [l.name for l in background] == ["Layer 1", "Layer 2"]
+    exact = scenes._exact_background(psd, background, W, H)
+    matte = scenes._matte(psd, W, H, background)
+    assert matte[300, 400] == 1 and matte[50, 700] == 0
+    assert scenes._is_patterned(exact, matte)
+    assert not scenes._is_patterned(np.ones((H, W, 3), np.float32), matte)
+
+
+def test_file_names_come_from_the_title():
+    assert service.filename({"title": "heaventree.ie - Web Design", "format": "webp"}) == "heaventree-ie-web-design.webp"
+    assert service.filename({"title": "???", "format": "png"}) == "mockup.png"

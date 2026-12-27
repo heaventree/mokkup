@@ -12,21 +12,26 @@
   <header>
     <div class="brand"><i></i>Mockup Engine</div>
     <nav><a href="#create">Create</a><a href="#gallery">Gallery</a><a href="#scenes">Scenes</a><a href="#magnific">Magnific</a><a href="#connect">Connect</a></nav>
+    <button id="theme" class="ghost" type="button" aria-label="Change colour theme"></button>
     <button id="logout" class="ghost">Sign out</button>
   </header>
 
   <main id="view-create" class="create">
+    <div class="toolbar full"><div><h1>New mockup</h1><p class="muted">Pick pages, scenes and a background, then generate.</p></div>
+      <button id="reset" type="button">Start over</button></div>
     <div class="steps">
       <section class="card">
         <h2><b>1</b>Website</h2>
         <form id="find" class="row"><input id="url" placeholder="yoursite.ie" required><button>Find pages</button></form>
+        <div id="finding" class="busy" hidden><progress></progress><small>Reading the website…</small></div>
+        <div class="row links" id="pagetools" hidden><button type="button" id="all">Select all</button><button type="button" id="none">Clear</button><small id="pcount"></small></div>
         <ul id="pages" class="pages"></ul>
         <label class="inline" id="modewrap" hidden>Layout
           <select id="mode"><option value="pages">One image per page</option><option value="mix">Different page on each device</option></select></label>
       </section>
       <section class="card">
         <h2><b>2</b>Scenes</h2>
-        <div id="pick" class="grid small"></div>
+        <div id="pick" class="grid small"></div><p id="bgnote" class="muted" hidden>This scene's background cannot be separated, so it keeps its original one.</p>
       </section>
       <section class="card">
         <h2><b>3</b>Background</h2>
@@ -50,15 +55,16 @@
       </section>
       <section class="card">
         <h2><b>4</b>Output</h2>
-        <div class="row"><input id="name" placeholder="Project name (optional)">
+        <div class="row"><label class="grow">Name <input id="name" placeholder="Defaults to the site address"></label>
           <select id="width"><option value="1600">1600 px</option><option value="2400" selected>2400 px</option><option value="6000">Full size</option></select>
           <select id="format"><option value="webp">WebP</option><option value="jpg">JPG</option><option value="png">PNG</option></select></div>
+        <small id="namehint"></small>
         <button id="go" class="primary wide">Generate mockups</button>
         <p class="error" id="goerr" role="alert"></p>
       </section>
     </div>
     <aside>
-      <div class="card stage"><img id="preview" alt="Scene preview" hidden><p id="nopreview" class="muted">Pick a scene to preview it.</p></div>
+      <div class="card stage" id="stage"><img id="preview" alt="Scene preview" hidden><p id="nopreview" class="muted">Pick a scene to preview it.</p><div class="spinner" id="pspin" hidden></div></div>
       <div class="card" id="progress" hidden><p id="ptext"></p><progress id="pbar" max="1" value="0"></progress></div>
       <div id="results" class="grid"></div>
     </aside>
@@ -73,7 +79,7 @@
     <div class="toolbar"><h1>Scenes</h1>
       <label class="button primary">Upload PSDs<input type="file" id="psd" accept=".psd,.psb" multiple hidden></label></div>
     <p class="muted">Each screen must be a smart object. Untick anything that should not receive a screenshot.</p>
-    <p id="uploading" class="muted"></p>
+    <div id="uploading" class="card" hidden><p id="utext"></p><progress id="ubar" max="100"></progress></div>
     <div id="scenes" class="grid"></div>
   </main>
 

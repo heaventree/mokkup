@@ -2,6 +2,17 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const state = { scenes: [], picked: new Set(), pages: [], bg: "original", upload: null };
 
+/* ---------- theme ---------- */
+const THEMES = ["auto", "light", "dark"];
+function setTheme(t) {
+  localStorage.setItem("theme", t);
+  document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : t;
+  $("#theme").textContent = { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark" }[t];
+}
+$("#theme").onclick = () => setTheme(THEMES[(THEMES.indexOf(localStorage.getItem("theme") || "auto") + 1) % 3]);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setTheme(localStorage.getItem("theme") || "auto"));
+setTheme(localStorage.getItem("theme") || "auto");
+
 async function api(path, opts = {}) {
   opts.headers = { "X-Requested-With": "mockups", ...(opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}) };
   if (opts.body && !(opts.body instanceof FormData)) opts.body = JSON.stringify(opts.body);
@@ -53,8 +64,11 @@ function pickCard(s) {
 }
 function sceneCard(s) {
   const card = el("article", { className: "card scene" });
-  if (s.status !== "ready") card.append(el("strong", {}, s.name), el("p", { className: s.status === "failed" ? "error" : "muted" }, s.status === "failed" ? s.error : "Reading layers…"));
+  if (s.status !== "ready") card.append(el("strong", {}, s.name), el("p", { className: s.status === "failed" ? "error" : "muted" }, s.status === "failed" ? s.error : "Reading layers… this can take a minute."));
+  if (s.status === "importing") card.append(el("progress"));
   else {
+    const title = el("input", { value: s.name, className: "title", ariaLabel: "Scene name" });
+    title.onchange = () => api("scenes/" + s.id, { method: "PATCH", body: { name: title.value } });
     const rows = s.screens.map((screen, i) => {
       const on = el("input", { type: "checkbox", checked: screen.enabled });
       const kind = el("select", {}, ...["desktop", "tablet", "phone"].map(k => el("option", { value: k, selected: k === screen.kind }, k)));
@@ -62,7 +76,13 @@ function sceneCard(s) {
       on.onchange = kind.onchange = save;
       return el("li", {}, el("label", { className: "inline" }, on, screen.name), kind);
     });
-    card.append(thumb(s), el("strong", {}, s.name), el("ul", {}, ...rows));
+    card.append(el("div", { className: "checker" }, thumb(s)), title, el("ul", {}, ...rows));
+    if (s.demo_background) card.append(el("p", { className: "muted" }, "Demo checkerboard removed: the original background is now white."));
+    if (s.has_source) {
+      const again = el("button", { type: "button", className: "ghost" }, "Read PSD again");
+      again.onclick = async () => { await api(`scenes/${s.id}/reread`, { method: "POST" }); loadScenes(); };
+      card.append(again);
+    }
     if (!s.background_swappable) card.append(el("p", { className: "muted" }, "Background cannot be separated in this PSD."));
   }
   const del = el("button", { className: "ghost danger" }, "Delete");
@@ -70,14 +90,34 @@ function sceneCard(s) {
   card.append(del);
   return card;
 }
+function upload(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest(), body = new FormData();
+    body.append("file", file);
+    x.open("POST", "/api/scenes");
+    x.setRequestHeader("X-Requested-With", "mockups");
+    x.upload.onprogress = e => e.lengthComputable && onProgress(Math.round(e.loaded / e.total * 100));
+    x.onload = () => {
+      if (x.status < 300) return resolve();
+      let detail; try { detail = JSON.parse(x.responseText).detail; } catch { /* not JSON */ }
+      reject(new Error(detail || "Upload failed."));
+    };
+    x.onerror = () => reject(new Error("The connection dropped."));
+    x.send(body);
+  });
+}
 $("#psd").onchange = async e => {
-  const files = [...e.target.files];
+  const files = [...e.target.files], failed = [];
+  $("#uploading").hidden = false;
   for (const [n, f] of files.entries()) {
-    $("#uploading").textContent = `Uploading ${n + 1} of ${files.length}: ${f.name}`;
-    const body = new FormData(); body.append("file", f);
-    try { await api("scenes", { method: "POST", body }); loadScenes(); } catch (err) { alert(`${f.name}: ${err.message}`); }
+    const label = `Uploading ${n + 1} of ${files.length}: ${f.name}`;
+    try {
+      await upload(f, pc => { $("#utext").textContent = `${label} (${pc}%)`; $("#ubar").value = pc; });
+      loadScenes();
+    } catch (err) { failed.push(`${f.name}: ${err.message}`); }
   }
-  $("#uploading").textContent = ""; e.target.value = "";
+  $("#uploading").hidden = true; e.target.value = "";
+  if (failed.length) alert(failed.join("\n"));
 };
 
 /* ---------- background ---------- */
@@ -107,14 +147,17 @@ let previewSeq = 0;
 async function refreshPreview() {
   const id = state.picked.has(state.last) ? state.last : [...state.picked][0];
   $("#preview").hidden = !id; $("#nopreview").hidden = !!id;
+  const scene = state.scenes.find(x => x.id === id);
+  $("#bgnote").hidden = !scene || scene.background_swappable !== false;
   if (!id) return;
   const seq = ++previewSeq;
-  $("#preview").classList.add("loading");
+  $("#preview").classList.add("loading"); $("#pspin").hidden = false;
   try {
     const blob = await api("preview", { method: "POST", body: { scene_id: id, background: background() } });
     if (seq !== previewSeq) return;
     URL.revokeObjectURL($("#preview").src); $("#preview").src = URL.createObjectURL(blob);
-  } finally { if (seq === previewSeq) $("#preview").classList.remove("loading"); }
+    $("#stage").classList.toggle("checker", state.bg === "transparent");
+  } finally { if (seq === previewSeq) { $("#preview").classList.remove("loading"); $("#pspin").hidden = true; } }
 }
 $("#preview").src = "";
 
@@ -122,19 +165,41 @@ $("#preview").src = "";
 function renderPages() {
   $("#pages").replaceChildren(...state.pages.map(p => {
     const box = el("input", { type: "checkbox", checked: p.on });
-    box.onchange = () => p.on = box.checked;
+    box.onchange = () => { p.on = box.checked; countPages(); };
     return el("li", {}, el("label", { className: "inline" }, box, el("span", {}, p.title), el("small", {}, new URL(p.url).pathname)));
   }));
-  $("#modewrap").hidden = !state.pages.length;
+  $("#modewrap").hidden = $("#pagetools").hidden = !state.pages.length;
+  countPages();
 }
+function countPages() {
+  const n = state.pages.filter(p => p.on).length;
+  $("#pcount").textContent = `${n} of ${state.pages.length} selected`;
+  const site = state.pages[0] ? new URL(state.pages[0].url).hostname.replace(/^www\./, "") : "site";
+  const page = state.pages.find(p => p.on)?.title || "Home";
+  const file = `${$("#name").value || site} ${page}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  $("#namehint").textContent = `Files are named like ${file}.${$("#format").value}`;
+}
+const setAll = on => { state.pages.forEach(p => p.on = on); renderPages(); };
+$("#all").onclick = () => setAll(true);
+$("#none").onclick = () => setAll(false);
+$("#name").oninput = $("#format").onchange = countPages;
+$("#reset").onclick = () => {
+  run++;
+  Object.assign(state, { pages: [], upload: null, last: null, picked: new Set() });
+  ["url", "name", "bgfile", "bgprompt"].forEach(id => $("#" + id).value = "");
+  $("#progress").hidden = true; $("#results").replaceChildren(); $("#goerr").textContent = ""; $("#go").disabled = false;
+  renderPages(); $('#bgtabs [data-bg="original"]').click(); loadScenes(); scrollTo(0, 0);
+};
 $("#find").onsubmit = async e => {
   e.preventDefault();
-  const btn = e.submitter; btn.disabled = true; btn.textContent = "Looking…"; $("#goerr").textContent = "";
+  const btn = e.submitter; btn.disabled = true; btn.textContent = "Looking…"; $("#goerr").textContent = ""; $("#finding").hidden = false;
   try { state.pages = (await api("discover", { method: "POST", body: { url: $("#url").value } })).map((p, i) => ({ ...p, on: i < 4 })); renderPages(); }
   catch (err) { $("#goerr").textContent = err.message; }
-  btn.disabled = false; btn.textContent = "Find pages";
+  btn.disabled = false; btn.textContent = "Find pages"; $("#finding").hidden = true;
 };
+let run = 0;   // "Start over" abandons the job being watched
 $("#go").onclick = async () => {
+  const mine = ++run;
   $("#goerr").textContent = "";
   const pages = state.pages.filter(p => p.on).map(({ url, title }) => ({ url, title }));
   if (!pages.length) return $("#goerr").textContent = "Step 1: find pages and tick at least one.";
@@ -142,11 +207,13 @@ $("#go").onclick = async () => {
   $("#go").disabled = true;
   try {
     let job = await api("jobs", { method: "POST", body: { pages, scene_ids: [...state.picked], background: background(), mode: $("#mode").value, name: $("#name").value, width: +$("#width").value, format: $("#format").value } });
-    $("#progress").hidden = false; $("#results").replaceChildren();
+    $("#progress").hidden = false; $("#results").replaceChildren(); $("#pbar").removeAttribute("value");
+    $("#ptext").textContent = "Starting…"; $("#progress").scrollIntoView({ block: "nearest", behavior: "smooth" });
     while (true) {
       job = await api("jobs/" + job.id);
+      if (mine !== run) return;
       $("#ptext").textContent = `${job.progress} (${job.done}/${job.total || "?"})`;
-      $("#pbar").value = job.total ? job.done / job.total : 0;
+      if (job.steps) $("#pbar").value = job.step / job.steps; else $("#pbar").removeAttribute("value");
       $("#results").replaceChildren(...job.results.map(imageCard));
       if (job.status === "done" || job.status === "failed") break;
       await new Promise(r => setTimeout(r, 2000));
@@ -160,10 +227,16 @@ $("#go").onclick = async () => {
 /* ---------- gallery ---------- */
 function imageCard(i) {
   const del = el("button", { className: "ghost danger" }, "Delete");
+  const title = el("input", { value: i.title, className: "title", ariaLabel: "Image name", title: "Rename" });
+  const file = el("small", {}, `${i.filename} · ${i.width}×${i.height}`);
+  title.onchange = async () => {
+    try { const out = await api("images/" + i.id, { method: "PATCH", body: { title: title.value } }); file.textContent = `${out.filename} · ${i.width}×${i.height}`; }
+    catch (e) { alert(e.message); }
+  };
   const card = el("figure", { className: "card" },
-    el("a", { href: i.url, target: "_blank" }, el("img", { src: i.thumb, alt: i.title, loading: "lazy" })),
-    el("figcaption", {}, el("strong", {}, i.title), el("small", {}, `${i.scene} · ${i.width}×${i.height} ${i.format}`)),
-    el("div", { className: "row" }, el("a", { className: "button", href: i.url + "&download=1" }, "Download"), del));
+    el("a", { href: i.url, target: "_blank", className: i.transparent ? "checker" : "" }, el("img", { src: i.thumb, alt: i.title, loading: "lazy" })),
+    el("figcaption", {}, title, file),
+    el("div", { className: "row" }, el("a", { className: "button primary", href: i.url + "&download=1" }, "Download"), del));
   del.onclick = async () => { if (confirm("Delete this image?")) { await api("images/" + i.id, { method: "DELETE" }); card.remove(); } };
   return card;
 }

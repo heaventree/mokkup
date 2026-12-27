@@ -18,20 +18,29 @@ def _update(job, **kw):
     db.put("jobs", job)
 
 
+def source_psd(scene_id):
+    return config.DATA / "scenes" / scene_id / "source.psd"
+
+
 def _import_scene(job):
     scene = db.get("scenes", job["scene_id"])
-    psd = config.DATA / "uploads" / f"{scene['id']}.psd"
+    upload = config.DATA / "uploads" / f"{scene['id']}.psd"
+    kept = source_psd(scene["id"])
+    psd = upload if upload.exists() else kept
     try:
         _update(job, progress="Reading layers", total=1)
         info = scenes.ingest(psd, config.DATA / "scenes" / scene["id"])
-        db.put("scenes", {**scene, **info, "status": "ready"})
+        if psd == upload:
+            upload.replace(kept)
+        db.put("scenes", {**scene, **info, "status": "ready", "has_source": True})
         _update(job, done=1)
     except Exception as exc:
         db.put("scenes", {**scene, "status": "failed", "error": str(exc)[:300]})
-        shutil.rmtree(config.DATA / "scenes" / scene["id"], ignore_errors=True)
+        if not kept.exists():
+            shutil.rmtree(config.DATA / "scenes" / scene["id"], ignore_errors=True)
         raise
     finally:
-        psd.unlink(missing_ok=True)
+        upload.unlink(missing_ok=True)
 
 
 def upload_path(upload_id):
@@ -63,6 +72,9 @@ def _generate(job):
     _update(job, total=len(combos))
     ext = {"jpg": "JPEG", "png": "PNG", "webp": "WEBP"}[req["format"]]
     cache = {}
+    steps = len({(p["url"], sc["screens"][i]["kind"], tuple(sc["screens"][i]["size"]))
+                 for sc, a in combos for i, p in a.items()}) + len(combos)
+    _update(job, steps=steps, step=0)
     with capture.Browser() as browser:
         for scene, assignment in combos:
             try:
@@ -73,6 +85,7 @@ def _generate(job):
                     if key not in cache:
                         _update(job, progress=f"Capturing {page['title']} ({s['kind']})")
                         cache[key] = browser.shot(page["url"], s["kind"], s["size"])
+                        _update(job, step=job["step"] + 1)
                     shots[i] = cache[key]
                 _update(job, progress=f"Rendering {scene['name']}")
                 img = render.render(scene, shots, req["background"], req["width"],
@@ -80,10 +93,12 @@ def _generate(job):
                 if img.mode == "RGBA" and ext == "JPEG":
                     img = img.convert("RGB")
                 page = next(iter(assignment.values()))
-                title = req["name"] + (f" – {page['title']}" if req.get("mode") != "mix" else "")
+                title = " - ".join(x for x in (
+                    req["name"], page["title"] if req.get("mode") != "mix" else "",
+                    scene["name"] if len(scene_docs) > 1 else "") if x)
                 image = {"id": db.new_id(), "job_id": job["id"], "title": title, "site": req["pages"][0]["url"],
                          "scene": scene["name"], "format": req["format"], "width": img.width,
-                         "height": img.height}
+                         "height": img.height, "transparent": img.mode == "RGBA"}
                 path = config.DATA / "images" / f"{image['id']}.{req['format']}"
                 img.save(path, ext, quality=92)
                 thumb = img.copy()
@@ -94,7 +109,7 @@ def _generate(job):
             except Exception as exc:
                 traceback.print_exc()
                 job["errors"].append(f"{scene['name']}: {str(exc).splitlines()[0][:200]}")
-            _update(job, done=job["done"] + 1)
+            _update(job, done=job["done"] + 1, step=job["step"] + 1)
     if not job["images"]:
         raise ValueError(job["errors"][0] if job["errors"] else "Nothing was generated.")
 

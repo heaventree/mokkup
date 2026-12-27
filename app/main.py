@@ -179,6 +179,16 @@ def delete_scene(scene_id: str):
     return {"ok": True}
 
 
+@app.post("/api/scenes/{scene_id}/reread", dependencies=[Depends(auth)])
+def reread_scene(scene_id: str):
+    scene = db.get("scenes", scene_id)
+    if not scene or not jobs.source_psd(scene["id"]).exists():
+        raise HTTPException(404, "The original PSD is not stored. Upload it again.")
+    db.put("scenes", {**scene, "status": "importing"})
+    jobs.submit({"type": "import", "scene_id": scene["id"]})
+    return {"ok": True}
+
+
 @app.get("/api/scenes/{scene_id}/thumb", dependencies=[Depends(auth)])
 def scene_thumb(scene_id: str):
     scene = db.get("scenes", scene_id)
@@ -265,6 +275,15 @@ def images(search: str = "", limit: int = 100):
     return service.list_images(search, max(1, min(limit, 500)))
 
 
+class Rename(BaseModel):
+    title: str
+
+
+@app.patch("/api/images/{image_id}", dependencies=[Depends(auth)])
+def rename_image(image_id: str, body: Rename):
+    return service.rename_image(image_id, body.title)
+
+
 @app.delete("/api/images/{image_id}", dependencies=[Depends(auth)])
 def delete_image(image_id: str):
     image = db.get("images", image_id)
@@ -283,7 +302,7 @@ def image_file(image_id: str, request: Request, exp: str = "", sig: str = "", th
     if not image:
         raise HTTPException(404)
     name = f"{image['id']}.thumb.webp" if thumb else f"{image['id']}.{image['format']}"
-    return FileResponse(config.DATA / "images" / name, filename=name if download else None)
+    return FileResponse(config.DATA / "images" / name, filename=service.filename(image) if download else None)
 
 
 @app.get("/api/magnific", dependencies=[Depends(auth)])

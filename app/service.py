@@ -1,5 +1,5 @@
 """Operations shared by the web API and the MCP server."""
-import hashlib, hmac, io, time
+import hashlib, hmac, io, re, time, unicodedata
 from PIL import Image
 from . import config, db, jobs, capture, render, magnific
 
@@ -17,11 +17,25 @@ def verify(image_id: str, exp: str, sig: str) -> bool:
     return hmac.compare_digest(mac.encode(), sig.encode())
 
 
+def filename(i):
+    """A readable file name from the image title, e.g. heaventree-ie-web-design.webp"""
+    text = unicodedata.normalize("NFKD", i["title"]).encode("ascii", "ignore").decode().lower()
+    return f"{re.sub(r'[^a-z0-9]+', '-', text).strip('-')[:80] or 'mockup'}.{i['format']}"
+
+
+def rename_image(image_id: str, title: str):
+    image = db.get("images", image_id)
+    title = " ".join(title.split())[:120]
+    if not image or not title:
+        raise ValueError("Give the image a name.")
+    return image_out(db.put("images", {**image, "title": title}))
+
+
 def image_out(i):
     q = sign(i["id"])
     base = f"{config.PUBLIC_URL}/files/{i['id']}"
     return {**i, "url": f"{base}?{q}", "thumb": f"{base}?{q}&thumb=1",
-            "filename": f"mockup-{i['id']}.{i['format']}"}
+            "filename": filename(i)}
 
 
 def list_images(search: str = "", limit: int = 100):
